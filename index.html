@@ -194,10 +194,27 @@
   var love = 0, loveTarget = 0;          // 0 = plain tree, 1 = the romantic version
   var stage = 0;                         // 0 plain tree, 1 romantic tree, 2 heart
   var STAGE_SECS = 5;                    // five seconds of open palm = one stage
+  // ---- how many particles this device can afford ----
+  var QUALITY = (function () {
+    var q = params.get('q');
+    if (q === 'low') return 0.34;
+    if (q === 'mid') return 0.62;
+    if (q === 'high') return 1;
+    var coarse = false;
+    try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) { }
+    var cores = navigator.hardwareConcurrency || 4;
+    var mem = navigator.deviceMemory || 4;
+    var small = Math.min(innerWidth, innerHeight) < 640;
+    if (coarse || small) return (cores >= 6 && mem >= 4) ? 0.55 : 0.32;
+    return cores >= 8 ? 1 : 0.7;
+  })();
+  function cnt(base) { return Math.max(24, Math.round(base * QUALITY)); }
+
   var BLOOM = 0.5;
   // ---- the opening: one present, a spiral of light, then dust that becomes a tree ----
   var INTRO = params.get('intro') !== '0' && !params.get('t');
   var introT = 0, introBurst = false;
+  var fpsAcc = 0, fpsN = 0, fpsChecked = false;
   var T_LID = 1.0;        // the lid lifts
   var T_SPIRAL = 1.25;    // the light starts climbing
   var T_BURST = 3.1;      // the light bursts into dust
@@ -304,19 +321,19 @@
     var i, t;
 
     // 1. the body: a cloud of light inside the cone
-    for (i = 0; i < 2600; i++) {
+    for (i = 0; i < cnt(3600); i++) {
       var u = Math.pow(Math.random(), 0.96) * 0.95;
       addParticle(u, Math.random() * Math.PI * 2, 0.28 + 0.64 * Math.pow(Math.random(), 0.6), 0.9, 0.66, 'leaf');
     }
 
     // 2. the rim — defines the silhouette so it reads as a tree
-    for (i = 0; i < 1500; i++) {
+    for (i = 0; i < cnt(2100); i++) {
       var ur = Math.pow(Math.random(), 0.96) * 0.955;
       addParticle(ur, Math.random() * Math.PI * 2, rnd(0.972, 1.045), 0.95, 0.9, 'rim');
     }
 
     // 4. a garland coiling up the tree — the spiral you can read
-    var turns = 10.5, count = 1000;
+    var turns = 10.5, count = cnt(1400);
     for (i = 0; i < count; i++) {
       var s = i / (count - 1);
       addParticle(s * 0.945, s * Math.PI * 2 * turns, rnd(1.0, 1.035), 1.9, 1, 'ring');
@@ -329,7 +346,7 @@
     }
 
     // 6. warm ornaments, for colour contrast
-    for (i = 0; i < 34; i++) {
+    for (i = 0; i < cnt(46); i++) {
       var u3 = Math.pow(Math.random(), 1.2) * 0.93;
       addParticle(u3, Math.random() * Math.PI * 2, rnd(0.94, 1.06), 1, 1, 'ornament');
     }
@@ -1650,6 +1667,19 @@
     var t = (now - t0) / 1000;
     if (INTRO) introT += dt;
 
+    fpsAcc += dt; fpsN++;
+    if (!fpsChecked && !params.get('nowatch') && (INTRO ? introT > INTRO_END + 0.6 : t > 4)) {
+      fpsChecked = true;
+      var fps = fpsN / Math.max(fpsAcc, 0.001);
+      if (fps < 42 && QUALITY > 0.4) {
+        QUALITY *= 0.62;
+        particles.length = 0;
+        buildTree();
+        buildGlints();
+        buildBaubles();
+      }
+    }
+
     if (G.on && G.ready) {
       detectHands(now);
       applyGesture(dt);
@@ -2279,7 +2309,7 @@
           on: G.on, ready: G.ready, hand: G.hand, count: G.count,
           yaw: yaw, pitch: pitch, unit: unit, handActive: handActive,
           particles: particles.length, status: gstatusEl ? gstatusEl.textContent : '',
-          morph: morph, morphTarget: morphTarget, love: love, loveTarget: loveTarget, stage: stage, ball: BALL.on, mix: BALL.mix, ballT: BALL.t, carve: BALL.carve, carveTarget: BALL.carveTarget, photo: !!photo.img, spin: G.spin, spinTarget: G.spinTarget, open: G.open
+          count: particles.length, quality: QUALITY, morph: morph, morphTarget: morphTarget, love: love, loveTarget: loveTarget, stage: stage, ball: BALL.on, mix: BALL.mix, ballT: BALL.t, carve: BALL.carve, carveTarget: BALL.carveTarget, photo: !!photo.img, spin: G.spin, spinTarget: G.spinTarget, open: G.open
         };
       },
       ball: function (on) { setBall(!!on); },
