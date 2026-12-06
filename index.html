@@ -27,6 +27,27 @@
     #hint{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 12px);font-size:10px}
   }
 
+  /* ---- model menu ---- */
+  #menu{position:fixed;left:14px;top:calc(env(safe-area-inset-top,0px) + 14px);z-index:7;
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  #mbtn{display:flex;align-items:center;gap:6px;padding:8px 13px;border-radius:999px;
+    font:500 12.5px/1 inherit;letter-spacing:.04em;color:#cfe6ff;cursor:pointer;
+    background:rgba(16,32,58,.55);border:1px solid rgba(140,190,255,.22);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    -webkit-appearance:none;appearance:none;transition:background .25s,border-color .25s}
+  #mbtn:hover{background:rgba(24,48,86,.72);border-color:rgba(150,200,255,.42)}
+  #mbtn i{font-style:normal;font-size:12px;line-height:1;opacity:.85}
+  #mpop{margin-top:8px;padding:5px;border-radius:12px;display:flex;flex-direction:column;gap:2px;
+    background:rgba(10,22,42,.82);border:1px solid rgba(140,190,255,.2);
+    -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+    box-shadow:0 10px 28px rgba(0,0,0,.4);min-width:132px}
+  #mpop[hidden]{display:none}
+  #mpop button{text-align:left;padding:8px 11px;border:0;border-radius:8px;background:transparent;
+    font:500 12.5px/1 inherit;color:#bcd4ee;cursor:pointer;transition:background .18s,color .18s;
+    white-space:nowrap;-webkit-appearance:none;appearance:none}
+  #mpop button:hover{background:rgba(90,140,210,.22);color:#eaf4ff}
+  #mpop button.on{background:rgba(120,180,255,.26);color:#fff}
+
   /* ---- hand gesture UI ---- */
   #gbtn{
     position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
@@ -67,13 +88,25 @@
     #gstage,#gcanvas{width:213px;height:159px}
     /* the button moves to the top right so it never fights the title block */
     #gbtn{top:calc(env(safe-area-inset-top,0px) + 12px);bottom:auto;right:12px}
+    /* the model menu drops to the bottom left to stay clear of the camera panel */
+    #menu{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 54px);left:12px}
+    #mpop{margin-top:0;margin-bottom:8px;position:absolute;bottom:100%;left:0}
   }
 </style>
 </head>
 <body>
 <canvas id="scene"></canvas>
 <div class="vignette"></div>
-<div id="hint">拖动旋转 · 点击让星光重聚</div>
+<div id="hint">拖动旋转 · 滚轮缩放</div>
+
+<div id="menu">
+  <button id="mbtn" type="button"><i>✦</i><b>造型</b></button>
+  <div id="mpop" hidden>
+    <button type="button" data-model="tree">🎄 圣诞树</button>
+    <button type="button" data-model="rose">🌹 玫瑰树</button>
+    <button type="button" data-model="heart">💗 爱心</button>
+  </div>
+</div>
 
 <button id="gbtn" type="button"><i>✋</i><b>手势模式</b></button>
 <div id="gpanel" hidden>
@@ -156,6 +189,40 @@
   var PALETTE = THEME.pal;
   var WHITE = 0, WARM = 5, GARLAND_CI = THEME.garland;
 
+  // two more moods you can pick from the on-screen menu
+  var ROSE_THEME = {
+    pal: [
+      { hex: '#fff0f6', w: 0.20, hot: true },
+      { hex: '#ffd0e2', w: 0.22 },
+      { hex: '#ff9fc2', w: 0.20 },
+      { hex: '#ef5f92', w: 0.10 },
+      { hex: '#c02a5e', w: 0.08 },
+      { hex: '#ffd9a0', w: 0.20 }
+    ],
+    garland: 5, boost: 1.15, props: true, gifts: false, star: true,
+    bg: ['#25101c', '#16060f', '#05020a'],
+    haze: 'rgba(255,120,170,0.08)',
+    ground: 'rgba(255,120,170,0.20)'
+  };
+
+  var HEART_THEME = {
+    pal: [
+      { hex: '#fff5fa', w: 0.22, hot: true },
+      { hex: '#ffd3e6', w: 0.24 },
+      { hex: '#ff9ec6', w: 0.22 },
+      { hex: '#f25c93', w: 0.14 },
+      { hex: '#c9306a', w: 0.08 },
+      { hex: '#ffd9a0', w: 0.10 }
+    ],
+    garland: 5, boost: 1.25, props: false, star: false,
+    bg: ['#260b18', '#170510', '#06010a'],
+    haze: 'rgba(255,120,175,0.10)',
+    ground: 'rgba(255,120,175,0.22)'
+  };
+
+  var MODEL = 'tree';                    // tree | rose | heart
+  var BASE_THEME = THEME;                // whatever ?theme= selected
+
   // ---------- canvas / camera ----------
   var W = 0, H = 0, DPR = 1, cx = 0, cyc = 0, unit = 600, pxScale = 1;
   var yaw = -0.55, pitch = 0.15, yawVel = 0, autoYaw = 0.0028;
@@ -234,12 +301,15 @@
       bs: (kind === 'ornament' ? rnd(0.78, 1) : rnd(0.44, 0.9)) * alphaMul * (THEME.boost || 1),
       big: kind === 'ornament'
     };
-    // start far out in space so the first seconds are an arrival
+    spawnFar(p);
+  }
+
+  // drop a particle at an explicit position, still flying in from the outside
+  function spawnFar(p) {
     var d = rnd(2.1, 4.4);
     p.x = p.tx * d + rnd(-0.7, 0.7);
     p.y = p.ty * d * 0.55 + rnd(-0.9, 0.9) + 0.35;
     p.z = p.tz * d + rnd(-0.7, 0.7);
-    // a little tangential kick -> curved, spiralling approach
     p.vx = -p.z * rnd(0.0007, 0.0024);
     p.vy = rnd(-0.0022, 0.0022);
     p.vz = p.x * rnd(0.0007, 0.0024);
@@ -282,7 +352,101 @@
     }
   }
 
-  // a few four-point glints scattered over the tree
+  // ---------- the heart ----------
+  // the classic parametric heart (16sin³t, 13cos t − 5cos2t − 2cos3t − cos4t),
+  // filled by scaling rays out from its centroid, with a little depth.
+  function buildHeart() {
+    particles.length = 0;
+
+    var N = 360, i;
+    var px0 = [], py0 = [];
+    for (i = 0; i < N; i++) {
+      var th = i / N * Math.PI * 2;
+      px0.push(16 * Math.pow(Math.sin(th), 3));
+      py0.push(13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th));
+    }
+
+    var cxh = 0, cyh = 0;
+    for (i = 0; i < N; i++) { cxh += px0[i]; cyh += py0[i]; }
+    cxh /= N; cyh /= N;
+
+    // radial lookup table: angle -> boundary distance from the centroid
+    var BINS = 720;
+    var rad = new Float32Array(BINS);
+    for (i = 0; i < N; i++) {
+      var dx = px0[i] - cxh, dy = py0[i] - cyh;
+      var a = Math.atan2(dy, dx);
+      if (a < 0) a += Math.PI * 2;
+      var bin = Math.floor(a / (Math.PI * 2) * BINS) % BINS;
+      var r = Math.sqrt(dx * dx + dy * dy);
+      if (r > rad[bin]) rad[bin] = r;
+    }
+    for (i = 0; i < BINS; i++) {
+      if (!rad[i]) rad[i] = rad[(i + BINS - 1) % BINS];
+    }
+
+    var S = 0.028;
+    for (i = 0; i < 1800; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var b = Math.floor(ang / (Math.PI * 2) * BINS) % BINS;
+      var edge = rad[b] || 1;
+
+      var s = Math.pow(Math.random(), 0.34);
+      var x = cxh + Math.cos(ang) * edge * s;
+      var y = cyh + Math.sin(ang) * edge * s;
+      var depth = Math.sqrt(Math.max(0, 1 - s * s));
+
+      var p = {
+        tx: x * S,
+        ty: y * S + 0.05,
+        tz: depth * rnd(-0.05, 0.05),
+        ci: pickColor(),
+        size: rnd(0.6, 1.5),
+        k: rnd(0.012, 0.03),
+        damp: rnd(0.845, 0.895),
+        tw: rnd(0, Math.PI * 2),
+        tws: rnd(0.5, 2.1),
+        bs: rnd(0.5, 0.95) * (THEME.boost || 1),
+        big: false
+      };
+      spawnFar(p);
+    }
+  }
+
+  function rebuildSprites() {
+    sprites.length = 0;
+    for (var i = 0; i < PALETTE.length; i++) sprites.push(makeGlow(PALETTE[i].hex));
+  }
+
+  function paintModelButtons() {
+    var bs = document.querySelectorAll('#mpop button');
+    for (var i = 0; i < bs.length; i++) {
+      bs[i].classList.toggle('on', bs[i].getAttribute('data-model') === MODEL);
+    }
+  }
+
+  function setModel(name) {
+    if (name === MODEL) return;
+    MODEL = name;
+
+    if (name === 'heart') THEME = HEART_THEME;
+    else if (name === 'rose') THEME = ROSE_THEME;
+    else THEME = BASE_THEME;
+
+    PALETTE = THEME.pal;
+    GARLAND_CI = THEME.garland;
+    rebuildSprites();
+
+    if (BALL.on) setBall(false);
+    resize();                       // new sky gradient for the new mood
+
+    if (name === 'heart') buildHeart(); else buildTree();
+    buildGlints();
+    buildBaubles();
+    paintModelButtons();
+  }
+
+
   var glints = [];
   function buildGlints() {
     glints.length = 0;
@@ -718,11 +882,17 @@
   //  physics
   // ==================================================================
   function step(f) {
-    autoYaw = handActive ? 0 : 0.0026;
+    autoYaw = handActive ? 0 : (MODEL === 'heart' ? 0 : 0.0026);
     G.spin += (G.spinTarget - G.spin) * Math.min(1, f * 0.09);
     var spinStep = G.spin * 0.085 * f;
     G.yawTarget += spinStep;          // so the hand-driven yaw does not fight the spin
     yaw += yawVel * f + autoYaw * f + spinStep;
+    if (MODEL === 'heart') {
+      // a heart is a poster, not a cone: keep it facing you
+      yaw = clamp(yaw, -0.55, 0.55);
+      pitch += (0 - pitch) * Math.min(1, f * 0.12);   // look it straight in the face
+      if (G.yawTarget > 0.55) G.yawTarget = 0.55; else if (G.yawTarget < -0.55) G.yawTarget = -0.55;
+    }
     yawVel *= Math.pow(0.94, f);
     if (Math.abs(yawVel) < 0.00008) yawVel = 0;
 
@@ -1172,17 +1342,20 @@
 
     step(f);
 
+    var treeLook = MODEL !== 'heart';
     drawBackground(t);
     drawGroundGlow();
-    drawGroundDots(t);
+    if (treeLook) drawGroundDots(t);
     drawBallRings(t);
     drawParticles(t);
-    if (THEME.props) { drawBaubles(t); drawGifts(t); }
+    if (treeLook && THEME.props) {
+      drawBaubles(t);
+      if (THEME.gifts !== false) drawGifts(t);
+    }
     drawPhoto(t);
-    drawSparks(t, dt);
+    if (treeLook) drawSparks(t, dt);
     drawBallGlow(t);
-    drawGlints(t);
-    drawStar(t);
+    if (treeLook) { drawGlints(t); drawStar(t); }
     drawSnow(t, dt);
     drawText(t);
 
@@ -1230,7 +1403,6 @@
     if (!drag.on) return;
     drag.on = false;
     document.body.classList.remove('dragging');
-    if (drag.moved < 14) burst();
   }
 
   function burst() {
@@ -1649,23 +1821,17 @@
       G.pitchTarget = pitch;
     }
 
-    // relative ("ratchet") control: sweep, come back, sweep again —the tree keeps turning.
-    // gain is in radians per unit of frame width, so a short hand sweep goes a long way.
+    // horizontal only: the hand turns the model, it never tilts the camera
     var dx = sx - G.lastSX;
-    var dy = h.y - G.lastSY;
     G.lastSX = sx;
     G.lastSY = h.y;
 
     var DZ = 0.0026;
     if (Math.abs(dx) > DZ) G.yawTarget += (dx - (dx > 0 ? DZ : -DZ)) * GAIN_X;
-    if (Math.abs(dy) > DZ) {
-      G.pitchTarget = clamp(G.pitchTarget + (dy - (dy > 0 ? DZ : -DZ)) * GAIN_Y, -0.36, 0.58);
-    }
 
     var k = Math.min(1, dt * 9);
     yaw += (G.yawTarget - yaw) * k;
     yawVel = 0;
-    pitch += (G.pitchTarget - pitch) * k;
 
     // the palm also nudges nearby particles, like a real hand passing through them
     pointer.x = sx * W;
@@ -1733,6 +1899,25 @@
 
   if (gbtn) gbtn.addEventListener('click', function () { startGestures(false); });
 
+  // ---- model menu ----
+  var mbtn = document.getElementById('mbtn');
+  var mpop = document.getElementById('mpop');
+  if (mbtn && mpop) {
+    mbtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      mpop.hidden = !mpop.hidden;
+    });
+    mpop.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('button[data-model]') : null;
+      if (!b) return;
+      setModel(b.getAttribute('data-model'));
+      mpop.hidden = true;
+    });
+    window.addEventListener('pointerdown', function (e) {
+      if (!mpop.hidden && !mpop.contains(e.target) && !mbtn.contains(e.target)) mpop.hidden = true;
+    });
+  }
+
   // debug hook (only with ?debug=1) —lets me drive the gesture mapping headlessly
   if (params.get('debug') === '1') {
     window.__xmas = {
@@ -1794,6 +1979,7 @@
   buildSparks();
   buildGround();
   buildBaubles();
+  paintModelButtons();
   if (gcanvas) sizePreview();
   requestAnimationFrame(frame);
 
