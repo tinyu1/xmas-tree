@@ -939,7 +939,7 @@
     autoYaw = handActive ? 0 : 0.0026 * (1 - morph);
     G.spinTarget = (!BALL.on && G.hold > 0.05) ? 1 : 0;
     G.spin += (G.spinTarget - G.spin) * Math.min(1, f * 0.09);
-    var spinStep = G.spin * 0.105 * f;
+    var spinStep = G.spin * 0.22 * f;
     G.yawTarget += spinStep;          // so the hand-driven yaw does not fight the spin
     yaw += yawVel * f + autoYaw * f + spinStep;
 
