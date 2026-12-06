@@ -222,6 +222,7 @@
 
   var MODEL = 'tree';                    // tree | rose | heart
   var morph = 0, morphTarget = 0;        // 0 = tree shape, 1 = heart shape
+  var love = 0, loveTarget = 0;          // 0 = plain tree, 1 = the romantic version
   var PROP_FADE = 1;                     // tree-only props fade out as it morphs
   var BASE_THEME = THEME;                // whatever ?theme= selected
 
@@ -836,6 +837,54 @@
     ctx.globalAlpha = PROP_FADE * 1;
   }
 
+  // ---------- the romantic overlay: warm hue + a drift of little hearts ----------
+  var hearts = [];
+  function newHeart(anywhere) {
+    return {
+      x: Math.random() * W,
+      y: anywhere ? Math.random() * H : H + 30,
+      s: rnd(6, 15),
+      v: rnd(10, 26),
+      ph: rnd(0, Math.PI * 2),
+      a: rnd(0.3, 0.7)
+    };
+  }
+  function buildHearts() {
+    hearts.length = 0;
+    for (var i = 0; i < 22; i++) hearts.push(newHeart(true));
+  }
+
+  function applyLoveTint(v) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'color';
+    ctx.globalAlpha = Math.min(0.62, v * 0.62);
+    ctx.fillStyle = '#ff6f9a';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  function drawHearts(t, dt) {
+    var a0 = love;
+    if (a0 <= 0.02) return;
+    for (var i = 0; i < hearts.length; i++) {
+      var h = hearts[i];
+      h.y -= h.v * dt;
+      if (h.y < -30) { hearts[i] = newHeart(false); continue; }
+      var s = h.s;
+      var x = h.x + Math.sin(t * 0.9 + h.ph) * 14;
+      var y = h.y;
+
+      ctx.globalAlpha = h.a * a0 * (0.6 + 0.4 * Math.sin(t * 2 + h.ph));
+      ctx.fillStyle = '#ff9dc0';
+      ctx.beginPath();
+      ctx.moveTo(x, y + s * 0.5);
+      ctx.bezierCurveTo(x - s * 1.05, y - s * 0.55, x - s * 0.5, y - s * 1.25, x, y - s * 0.35);
+      ctx.bezierCurveTo(x + s * 0.5, y - s * 1.25, x + s * 1.05, y - s * 0.55, x, y + s * 0.5);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // ---------- snow ----------
   function newFlake(anywhere) {
     return {
@@ -891,11 +940,12 @@
   function step(f) {
     // morph: 0 = the tree, 1 = the heart. everything else follows this one number.
     morph += (morphTarget - morph) * Math.min(1, f * 0.028);
+    love += (loveTarget - love) * Math.min(1, f * 0.022);
     if (Math.abs(morphTarget - morph) < 0.001) morph = morphTarget;
 
     autoYaw = handActive ? 0 : 0.0026 * (1 - morph);
     G.spin += (G.spinTarget - G.spin) * Math.min(1, f * 0.09);
-    var spinStep = G.spin * 0.085 * f;
+    var spinStep = G.spin * 0.105 * f;
     G.yawTarget += spinStep;          // so the hand-driven yaw does not fight the spin
     yaw += yawVel * f + autoYaw * f + spinStep;
 
@@ -1378,6 +1428,8 @@
     drawBallGlow(t);
     if (treeLook) { drawGlints(t); drawStar(t); }
     drawSnow(t, dt);
+    if (love > 0.01) applyLoveTint(love);
+    if (love > 0.02) drawHearts(t, dt);
     drawText(t);
 
     if (freezeAt && t >= freezeAt) return;
@@ -1826,14 +1878,18 @@
       if (G.open >= 2 || BALL.t > 14) setBall(false);
     }
 
-    // an open palm, held, melts the tree into the heart a little more every frame
-    if (!BALL.on && open) {
-      morphTarget = clamp(morphTarget + dt * 0.4, 0, 1);
+    // five fingers: spin up and let the romantic side of the tree bloom in
+    if (!BALL.on) {
+      if (open) {
+        loveTarget = 1;
+        G.spinTarget = 1;
+      } else if (closed) {
+        loveTarget = 0;
+        G.spinTarget = 0;
+      } else {
+        G.spinTarget = 0;
+      }
     }
-
-
-    // clenched fist = high-speed spin
-    G.spinTarget = closed ? 1 : 0;
 
     var sx = 1 - h.x;                                  // mirror, like a selfie
     if (!G.grab) {
@@ -1852,19 +1908,7 @@
     G.lastSX = sx;
     G.lastSY = h.y;
 
-    // a fast wave (0.32 of the frame within 0.28s) flips the shape; ordinary steering is slower
-    if (G.cool > 0) G.cool -= dt;
-    G.sweep += Math.abs(dx);
-    G.sweepT += dt;
-    if (G.sweepT > 0.28) {
-      if (G.sweep > 0.32 && G.cool <= 0) {
-        morphTarget = morphTarget > 0.5 ? 0 : 1;
-        G.cool = 0.9;
-        dx = 0;
-      }
-      G.sweep = 0;
-      G.sweepT = 0;
-    }
+    // (a wave is no longer used to switch shapes — five fingers does the reveal)
 
     var DZ = 0.0026;
     if (Math.abs(dx) > DZ) G.yawTarget += (dx - (dx > 0 ? DZ : -DZ)) * GAIN_X;
@@ -1966,7 +2010,7 @@
           on: G.on, ready: G.ready, hand: G.hand, count: G.count,
           yaw: yaw, pitch: pitch, unit: unit, handActive: handActive,
           particles: particles.length, status: gstatusEl ? gstatusEl.textContent : '',
-          morph: morph, morphTarget: morphTarget, ball: BALL.on, mix: BALL.mix, ballT: BALL.t, carve: BALL.carve, carveTarget: BALL.carveTarget, photo: !!photo.img, spin: G.spin, spinTarget: G.spinTarget, open: G.open
+          morph: morph, morphTarget: morphTarget, love: love, loveTarget: loveTarget, ball: BALL.on, mix: BALL.mix, ballT: BALL.t, carve: BALL.carve, carveTarget: BALL.carveTarget, photo: !!photo.img, spin: G.spin, spinTarget: G.spinTarget, open: G.open
         };
       },
       ball: function (on) { setBall(!!on); },
@@ -2019,6 +2063,8 @@
   buildGlints();
   buildSparks();
   buildGround();
+  buildHearts();
+  if (params.get('love') === '1') { loveTarget = 1; love = 1; }
   buildBaubles();
   paintModelButtons();
   if (gcanvas) sizePreview();
