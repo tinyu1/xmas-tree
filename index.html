@@ -193,14 +193,7 @@
   var morph = 0, morphTarget = 0;        // 0 = tree shape, 1 = heart shape
   var love = 0, loveTarget = 0;          // 0 = plain tree, 1 = the romantic version
   var stage = 0;                         // 0 plain tree, 1 romantic tree, 2 heart
-  function advanceStage() {
-    stage = (stage + 1) % 3;
-    if (stage === 0) { loveTarget = 0; morphTarget = 0; }
-    else if (stage === 1) { loveTarget = 1; morphTarget = 0; }
-    else { loveTarget = 1; morphTarget = 1; }
-    G.spinHold = 1.8;
-    G.spin = Math.max(G.spin, 0.5);
-  }
+  var STAGE_SECS = 5;                    // five seconds of open palm = one stage
   var PROP_FADE = 1;                     // tree-only props fade out as it morphs
   var BASE_THEME = THEME;                // whatever ?theme= selected
 
@@ -933,13 +926,17 @@
   //  physics
   // ==================================================================
   function step(f) {
-    // morph: 0 = the tree, 1 = the heart. everything else follows this one number.
-    morph += (morphTarget - morph) * Math.min(1, f * 0.028);
-    love += (loveTarget - love) * Math.min(1, f * 0.022);
-    if (Math.abs(morphTarget - morph) < 0.001) morph = morphTarget;
+    // the shape is driven by how long the palm has been open: 0..1 within one stage
+    var prog = clamp(G.hold / STAGE_SECS, 0, 1);
+    if (stage === 0) { love = prog; morph = 0; }          // bloom into the romantic tree
+    else if (stage === 1) { love = 1; morph = prog; }     // the particles fly into a heart
+    else if (stage === 2) { love = 1; morph = 1; }        // hold it, still spinning
+    else { love = 1 - prog; morph = 1 - prog; }           // dissolve back to the plain tree
+    morphTarget = morph;
+    loveTarget = love;
 
     autoYaw = handActive ? 0 : 0.0026 * (1 - morph);
-    if (G.spinHold > 0) { G.spinHold -= 1 / 60 * f; G.spinTarget = 1; } else { G.spinTarget = 0; }
+    G.spinTarget = (!BALL.on && G.hold > 0.05) ? 1 : 0;
     G.spin += (G.spinTarget - G.spin) * Math.min(1, f * 0.09);
     var spinStep = G.spin * 0.105 * f;
     G.yawTarget += spinStep;          // so the hand-driven yaw does not fight the spin
@@ -1557,7 +1554,7 @@
     hand: null, lm: null, count: 0,
     grabYaw: 0, grabPitch: 0, zoomBase: 1,
     lastSX: 0, lastSY: 0, yawTarget: 0, pitchTarget: 0,
-    fist: 0, open: 0, staged: false, spinHold: 0, spin: 0, spinTarget: 0, lastBurst: 0, startedAt: 0, cost: 0, frames: 0, loading: false
+    fist: 0, open: 0, hold: 0, spin: 0, spinTarget: 0, lastBurst: 0, startedAt: 0, cost: 0, frames: 0, loading: false
   };
 
   var BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8],
@@ -1842,6 +1839,9 @@
         key = 'ball';
         text = '能量球 · 伸 1–3 指能切出元素';
       }
+    } else if (G.hold > 0.2) {
+      key = 'hold' + Math.floor(G.hold * 2);
+      text = '进化中 ' + G.hold.toFixed(1) + ' / 5 秒';
     } else if (G.spin > 0.15) {
       key = 'spin';
       text = '树在自转 · 握拳变能量球';
@@ -1880,11 +1880,14 @@
       if (G.open >= 2 || BALL.t > 14) setBall(false);
     }
 
-    // five fingers, held a moment: spin up and advance the model one stage
-    if (!BALL.on && open) {
-      if (G.open === 5 && !G.staged) { G.staged = true; advanceStage(); }
-    } else {
-      G.staged = false;
+    // five fingers held: the model keeps transforming, one stage every five seconds
+    if (!BALL.on) {
+      if (open) {
+        G.hold += dt;
+        if (G.hold >= STAGE_SECS) { G.hold -= STAGE_SECS; stage = (stage + 1) % 4; }
+      } else {
+        G.hold = Math.max(0, G.hold - dt * 1.4);
+      }
     }
 
     var sx = 1 - h.x;                                  // mirror, like a selfie
