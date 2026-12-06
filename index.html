@@ -928,10 +928,11 @@
   function step(f) {
     // the shape is driven by how long the palm has been open: 0..1 within one stage
     var prog = clamp(G.hold / STAGE_SECS, 0, 1);
-    if (stage === 0) { love = prog; morph = 0; }          // bloom into the romantic tree
-    else if (stage === 1) { love = 1; morph = prog; }     // the particles fly into a heart
-    else if (stage === 2) { love = 1; morph = 1; }        // hold it, still spinning
-    else { love = 1 - prog; morph = 1 - prog; }           // dissolve back to the plain tree
+    // smoothstep so each segment eases in and out, but never stands still
+    var e = prog * prog * (3 - 2 * prog);
+    if (stage === 0) { love = e; morph = 0; }              // bloom into the romantic tree
+    else if (stage === 1) { love = 1; morph = e; }         // the particles fly into a heart
+    else { love = 1 - e; morph = 1 - e; }                  // and melt back into the plain tree
     morphTarget = morph;
     loveTarget = love;
 
@@ -1884,7 +1885,7 @@
     if (!BALL.on) {
       if (open) {
         G.hold += dt;
-        if (G.hold >= STAGE_SECS) { G.hold -= STAGE_SECS; stage = (stage + 1) % 4; }
+        if (G.hold >= STAGE_SECS) { G.hold -= STAGE_SECS; stage = (stage + 1) % 3; }
       } else {
         G.hold = Math.max(0, G.hold - dt * 1.4);
       }
