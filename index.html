@@ -195,6 +195,13 @@
   var stage = 0;                         // 0 plain tree, 1 romantic tree, 2 heart
   var STAGE_SECS = 5;                    // five seconds of open palm = one stage
   var BLOOM = 0.5;
+  // ---- the opening: one present, a spiral of light, then dust that becomes a tree ----
+  var INTRO = params.get('intro') !== '0' && !params.get('t');
+  var introT = 0, introBurst = false;
+  var T_LID = 1.0;        // the lid lifts
+  var T_SPIRAL = 1.25;    // the light starts climbing
+  var T_BURST = 3.1;      // the light bursts into dust
+  var INTRO_END = 4.9;
   var PROP_FADE = 1;                     // tree-only props fade out as it morphs
   var BASE_THEME = THEME;                // whatever ?theme= selected
 
@@ -765,6 +772,171 @@
   }
 
   // one glowing present sitting under the tree
+  // the opening beat: a single present, a coil of light climbing out of it,
+  // then the burst that the dust (all the tree particles) is gathered from.
+  function drawIntro(t) {
+    if (!INTRO || introT >= INTRO_END) return;
+    var pt = proj(0, -TREE_H * 0.5 + 0.02, 0);
+    var grow = clamp((introT - T_SPIRAL) / (T_BURST - T_SPIRAL), 0, 1);
+    var fade = clamp((INTRO_END - introT) / 0.9, 0, 1);
+    var lidT = clamp((introT - T_LID) / 0.6, 0, 1);
+
+    // spiral coil of light, rising from the box to the star
+    window.__intro = window.__intro || {};
+    window.__intro.t = introT; window.__intro.grow = grow; window.__intro.hits = 0;
+    if (grow > 0.001) {
+      var N = 170;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var i = 0; i < N; i++) {
+        var u = i / N;
+        if (u > grow) break;
+        var ang = u * Math.PI * 9 + introT * 2.2;
+        var rad = 0.46 * (1 - u) + 0.02;
+        var y = -TREE_H * 0.5 + u * TREE_H * 1.02;
+        var q = proj(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
+        var head = u / Math.max(grow, 0.001);
+        var a = fade * (0.18 + 0.82 * Math.pow(head, 2.2));
+        var r = unit * 0.0055 * q.sc * (0.8 + 1.4 * Math.pow(head, 6));
+        window.__intro.hits++; window.__intro.last = [q.sx, q.sy, r, a, unit, q.sc];
+        var g = ctx.createRadialGradient(q.sx, q.sy, 0, q.sx, q.sy, r * 3.2);
+        g.addColorStop(0, 'rgba(240,250,255,' + (0.75 * a) + ')');
+        g.addColorStop(0.35, 'rgba(150,205,255,' + (0.4 * a) + ')');
+        g.addColorStop(1, 'rgba(120,180,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(q.sx, q.sy, r * 3.2, 0, 6.2832);
+        ctx.fill();
+      }
+      // the bright head of the coil
+      if (grow < 1) {
+        var hq = proj(Math.cos(grow * Math.PI * 9 + introT * 2.2) * (0.40 * (1 - grow) + 0.02),
+          -TREE_H * 0.5 + grow * TREE_H * 1.02,
+          Math.sin(grow * Math.PI * 9 + introT * 2.2) * (0.40 * (1 - grow) + 0.02));
+        var hr = unit * 0.02 * hq.sc;
+        var hg = ctx.createRadialGradient(hq.sx, hq.sy, 0, hq.sx, hq.sy, hr);
+        hg.addColorStop(0, 'rgba(255,255,255,' + (0.95 * fade) + ')');
+        hg.addColorStop(0.3, 'rgba(170,215,255,' + (0.5 * fade) + ')');
+        hg.addColorStop(1, 'rgba(120,180,255,0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.arc(hq.sx, hq.sy, hr, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // the present itself
+    var shrink = clamp((introT - T_BURST) / 1.4, 0, 1);
+    var S = unit * (0.135 - 0.06 * shrink) * pt.sc;
+    var lid = lidT * S * 0.9;
+    var x0 = pt.sx - S * 0.5, y0 = pt.sy - S * 0.55;
+    var lift = S * 0.16, side = S * 0.13;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var pulse = 0.85 + 0.15 * Math.sin(introT * 2.6);
+    var R = S * (2.4 + 0.6 * lidT);
+    var g2 = ctx.createRadialGradient(pt.sx, y0, 0, pt.sx, y0, R);
+    g2.addColorStop(0, 'rgba(225,240,255,' + (0.10 * pulse * fade) + ')');
+    g2.addColorStop(0.45, 'rgba(150,200,255,' + (0.035 * pulse * fade) + ')');
+    g2.addColorStop(1, 'rgba(120,180,255,0)');
+    ctx.fillStyle = g2;
+    ctx.beginPath();
+    ctx.arc(pt.sx, y0, R, 0, 6.2832);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+
+    // body
+    ctx.fillStyle = '#7ea6d4';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0 + S, y0);
+    ctx.lineTo(x0 + S + lift * 0.5, y0 + S * 0.72);
+    ctx.lineTo(x0 + lift * 0.5, y0 + S * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#6d95c4';
+    ctx.beginPath();
+    ctx.moveTo(x0 + S, y0);
+    ctx.lineTo(x0 + S + lift, y0 - side);
+    ctx.lineTo(x0 + S + lift, y0 - side + S * 0.72);
+    ctx.lineTo(x0 + S + lift * 0.5, y0 + S * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#7fa6d2';
+    ctx.beginPath();
+    ctx.moveTo(x0 + lift * 0.5, y0 + S * 0.72);
+    ctx.lineTo(x0 + S + lift * 0.5, y0 + S * 0.72);
+    ctx.lineTo(x0 + S + lift, y0 - side + S * 0.72);
+    ctx.lineTo(x0 + lift, y0 - side + S * 0.72);
+    ctx.closePath();
+    ctx.fill();
+
+    // ribbon
+    ctx.fillStyle = '#b4d2f0';
+    ctx.beginPath();
+    ctx.moveTo(x0 + S * 0.42, y0);
+    ctx.lineTo(x0 + S * 0.54, y0);
+    ctx.lineTo(x0 + S * 0.54 + lift * 0.5, y0 + S * 0.72);
+    ctx.lineTo(x0 + S * 0.42 + lift * 0.5, y0 + S * 0.72);
+    ctx.closePath();
+    ctx.fill();
+
+    // lid, lifted and tilted as the box opens
+    var ly = y0 - lid;
+    ctx.save();
+    ctx.translate(pt.sx, ly);
+    ctx.rotate(-0.16 * lidT);
+    ctx.translate(-pt.sx, -ly);
+    ctx.fillStyle = '#a6c6ea';
+    ctx.beginPath();
+    ctx.moveTo(x0 - S * 0.06, ly);
+    ctx.lineTo(x0 + S * 1.06, ly);
+    ctx.lineTo(x0 + S * 1.06 + lift, ly - side * 1.15);
+    ctx.lineTo(x0 - S * 0.06 + lift, ly - side * 1.15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#7d9fcb';
+    ctx.beginPath();
+    ctx.moveTo(x0 + S * 1.06, ly);
+    ctx.lineTo(x0 + S * 1.06 + lift, ly - side * 1.15);
+    ctx.lineTo(x0 + S * 1.06 + lift, ly - side * 1.15 + S * 0.1);
+    ctx.lineTo(x0 + S * 1.06, ly + S * 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // bow
+    ctx.fillStyle = '#d8ecff';
+    ctx.beginPath();
+    ctx.ellipse(x0 + S * 0.36, ly - side * 1.3, S * 0.17, S * 0.1, -0.55, 0, 6.2832);
+    ctx.ellipse(x0 + S * 0.64, ly - side * 1.3, S * 0.17, S * 0.1, 0.55, 0, 6.2832);
+    ctx.fill();
+    ctx.restore();
+
+    // the burst: a flash ring where the light breaks apart
+    var bt = (introT - T_BURST) / 0.6;
+    if (bt > 0 && bt < 1) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      var e = 1 - Math.pow(1 - bt, 2);
+      var rr = S * (1.6 + 9 * e);
+      var bg = ctx.createRadialGradient(pt.sx, pt.sy, 0, pt.sx, pt.sy, rr);
+      bg.addColorStop(0, 'rgba(255,255,255,' + (0.5 * (1 - bt)) + ')');
+      bg.addColorStop(0.6, 'rgba(170,215,255,' + (0.22 * (1 - bt)) + ')');
+      bg.addColorStop(1, 'rgba(120,180,255,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(pt.sx, pt.sy, rr, 0, 6.2832);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawGlowGift(t) {
     if (PROP_FADE <= 0.02) return;
     var pt = proj(0, -TREE_H * 0.5 + 0.03, 0.04);
@@ -1017,7 +1189,7 @@
     burstEnv *= Math.pow(0.962, f);
     var soften = 1 - 0.84 * burstEnv;
 
-    if (!BALL.on) {
+    if (!BALL.on && !(INTRO && introT < T_BURST)) {
       var m = morph, lv = love;
       for (var i = 0; i < particles.length; i++) {
         var p = particles[i];
@@ -1123,6 +1295,7 @@
   }
 
   function drawParticles(t) {
+    if (params.get('notree')) return;
     var cyw = Math.cos(yaw), syw = Math.sin(yaw);
     var cp = Math.cos(pitch), sp = Math.sin(pitch);
     var px = pointer.x, py = pointer.y, pOn = pointer.active;
@@ -1149,6 +1322,7 @@
         var ax = p.x - p.tx, ay = p.y - p.ty, az = p.z - p.tz;
         arr = Math.exp(-(ax * ax + ay * ay + az * az) * 0.85);
       }
+      if (INTRO) arr *= clamp((introT - T_BURST) / 0.5, 0, 1);
       if (arr < 0.035) continue;
 
       var tw = 0.58 + 0.42 * Math.sin(t * p.tws + p.tw);
@@ -1392,7 +1566,8 @@
   }
 
   function drawText(t) {
-    var a = easeOut(clamp((t - 1.7) / 1.9, 0, 1));
+    var tt = INTRO ? introT : t;
+    var a = easeOut(clamp((tt - (INTRO ? 4.5 : 1.7)) / 1.9, 0, 1));
     if (a <= 0.002) return;
 
     var compact = H < 560;
@@ -1448,6 +1623,7 @@
     last = now;
     var f = dt * 60;
     var t = (now - t0) / 1000;
+    if (INTRO) introT += dt;
 
     if (G.on && G.ready) {
       detectHands(now);
@@ -1468,7 +1644,8 @@
     step(f);
 
     // the tree-only decorations dissolve as the shape becomes a heart
-    PROP_FADE = 1 - Math.min(1, morph * 1.7);
+    var sceneA = INTRO ? clamp((introT - T_BURST - 0.2) / 1.6, 0, 1) : 1;
+    PROP_FADE = (1 - Math.min(1, morph * 1.7)) * sceneA;
     var treeLook = PROP_FADE > 0.02;
 
     drawBackground(t);
@@ -1476,24 +1653,35 @@
     if (treeLook) drawGroundDots(t);
     drawBallRings(t);
     drawParticles(t);
-    if (treeLook) drawGlowGift(t);
+    if (!INTRO || introT >= INTRO_END - 0.6) if (treeLook) drawGlowGift(t);
     if (treeLook && THEME.props) {
       drawBaubles(t);
       if (THEME.gifts !== false) drawGifts(t);
     }
+    drawIntro(t);
     drawPhoto(t);
     if (treeLook) drawSparks(t, dt);
     drawBallGlow(t);
     if (treeLook) { drawGlints(t); drawStar(t); }
+    if (INTRO && !introBurst && introT >= T_BURST) {
+      introBurst = true;
+      for (var bi = 0; bi < particles.length; bi++) {
+        var bp = particles[bi];
+        bp.vx += (bp.x - 0) * 0.02 + rnd(-0.006, 0.006);
+        bp.vy += (bp.y - 0) * 0.014 + rnd(-0.006, 0.006);
+        bp.vz += (bp.z - 0) * 0.02 + rnd(-0.006, 0.006);
+      }
+    }
+
     drawSnow(t, dt);
     if (love > 0.01) applyLoveTint(love);
     if (love > 0.02) drawHearts(t, dt);
 
     // cheap bloom: the frame blurred and added back over itself
-    if (BLOOM > 0.01) {
+    if (BLOOM > 0.01 && !params.get('nobloom')) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = BLOOM;
+      ctx.globalAlpha = BLOOM * (INTRO && introT < T_BURST ? 0.32 : 1);
       if ('filter' in ctx) ctx.filter = 'blur(7px)';
       ctx.drawImage(canvas, 0, 0, W, H);
       if ('filter' in ctx) ctx.filter = 'none';
