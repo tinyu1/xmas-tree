@@ -230,17 +230,18 @@
   }
 
   function makeGlow(hex) {
-    var s = 64;
+    var s = 96;
     var c = document.createElement('canvas');
     c.width = c.height = s;
     var g = c.getContext('2d');
     var h = s / 2;
     var gr = g.createRadialGradient(h, h, 0, h, h, h);
     gr.addColorStop(0.00, hexToRgba(hex, 1));
-    gr.addColorStop(0.10, hexToRgba(hex, 0.98));
-    gr.addColorStop(0.20, hexToRgba(hex, 0.66));
-    gr.addColorStop(0.38, hexToRgba(hex, 0.20));
-    gr.addColorStop(0.66, hexToRgba(hex, 0.05));
+    gr.addColorStop(0.06, hexToRgba(hex, 0.92));
+    gr.addColorStop(0.14, hexToRgba(hex, 0.52));
+    gr.addColorStop(0.28, hexToRgba(hex, 0.20));
+    gr.addColorStop(0.52, hexToRgba(hex, 0.07));
+    gr.addColorStop(0.78, hexToRgba(hex, 0.02));
     gr.addColorStop(1.00, hexToRgba(hex, 0));
     g.fillStyle = gr;
     g.beginPath();
@@ -258,7 +259,7 @@
     var base = BASE_R * Math.pow(1 - u, 1.02);
     // fir-tree layers: a gentle flare at the bottom edge of each tier
     var k = (u * TIERS) % 1;
-    return base * (1 + 0.11 * Math.pow(1 - k, 2.0));
+    return base * (1 + 0.15 * Math.pow(1 - k, 1.9));
   }
 
   function pickColor() {
@@ -303,19 +304,19 @@
     var i, t;
 
     // 1. the body: a cloud of light inside the cone
-    for (i = 0; i < 1500; i++) {
+    for (i = 0; i < 2600; i++) {
       var u = Math.pow(Math.random(), 0.96) * 0.95;
       addParticle(u, Math.random() * Math.PI * 2, 0.28 + 0.64 * Math.pow(Math.random(), 0.6), 0.9, 0.66, 'leaf');
     }
 
     // 2. the rim — defines the silhouette so it reads as a tree
-    for (i = 0; i < 820; i++) {
+    for (i = 0; i < 1500; i++) {
       var ur = Math.pow(Math.random(), 0.96) * 0.955;
       addParticle(ur, Math.random() * Math.PI * 2, rnd(0.972, 1.045), 0.95, 0.9, 'rim');
     }
 
     // 4. a garland coiling up the tree — the spiral you can read
-    var turns = 10.5, count = 620;
+    var turns = 10.5, count = 1000;
     for (i = 0; i < count; i++) {
       var s = i / (count - 1);
       addParticle(s * 0.945, s * Math.PI * 2 * turns, rnd(1.0, 1.035), 1.9, 1, 'ring');
@@ -947,7 +948,7 @@
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = PROP_FADE * 0.3 * pulse;
+    ctx.globalAlpha = PROP_FADE * 0.22 * pulse;
     var R = S * 1.9;
     var g = ctx.createRadialGradient(pt.sx, pt.sy - S * 0.35, 0, pt.sx, pt.sy - S * 0.35, R);
     g.addColorStop(0, 'rgba(255,150,195,0.4)');
@@ -960,7 +961,7 @@
 
     ctx.save();
     ctx.globalAlpha = PROP_FADE;
-    ctx.fillStyle = '#f0b4cd';
+    ctx.fillStyle = '#c98fae';
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.lineTo(x0 + lift, y0 - side);
@@ -969,7 +970,7 @@
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#b8749a';
+    ctx.fillStyle = '#8f5273';
     ctx.beginPath();
     ctx.moveTo(x0 + S, y0);
     ctx.lineTo(x0 + S + lift, y0 - side);
@@ -978,10 +979,10 @@
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#dfa0be';
+    ctx.fillStyle = '#b9809c';
     ctx.fillRect(x0, y0, S, S * 0.62);
 
-    ctx.fillStyle = '#ffe2ef';
+    ctx.fillStyle = '#f2c8db';
     ctx.fillRect(x0 + S * 0.44, y0, S * 0.12, S * 0.62);
     ctx.fillRect(x0, y0 + S * 0.26, S, S * 0.1);
 
@@ -1295,6 +1296,30 @@
   }
 
   function drawParticles(t) {
+    // a soft inner haze along the cone, so the gaps between particles fill with light
+    if (PROP_FADE > 0.02 && !BALL.on && morph < 0.05) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var hi = 0; hi < 10; hi++) {
+        var u = hi / 9;
+        var hy = -TREE_H * 0.5 + u * TREE_H;
+        var hr = radiusAt(u) * 1.2;
+        var hq = proj(0, hy, 0);
+        var R = hr * unit * hq.sc;
+        if (R < 1) continue;
+        var ha = (0.055 + 0.035 * (1 - u)) * PROP_FADE;
+        var hg = ctx.createRadialGradient(hq.sx, hq.sy, 0, hq.sx, hq.sy, R);
+        hg.addColorStop(0, 'rgba(130,190,255,' + ha + ')');
+        hg.addColorStop(0.55, 'rgba(95,150,235,' + (ha * 0.55) + ')');
+        hg.addColorStop(1, 'rgba(70,110,200,0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.arc(hq.sx, hq.sy, R, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     if (params.get('notree')) return;
     var cyw = Math.cos(yaw), syw = Math.sin(yaw);
     var cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -1331,11 +1356,11 @@
         ? (0.94 + 0.06 * Math.sin(t * 1.5 - p.ty * 8.5))
         : (1 + 0.5 * Math.pow(0.5 + 0.5 * Math.sin(p.seg * 15 - t * 3.2), 3));
       var depth = 0.46 + 0.54 * clamp((sc - 0.8) / 0.45, 0, 1);
-      var a = p.bs * arr * (0.55 + 0.45 * tw) * depth * pulse * (1 + 0.55 * BALL.mix);
+      var a = p.bs * arr * (0.55 + 0.45 * tw) * depth * pulse * (1 + 0.55 * BALL.mix) * 0.82;
       if (a > 1) a = 1;
       if (a <= 0.012) continue;
 
-      var rad = p.size * pxScale * sc * 3.1 * (1 + 0.18 * BALL.mix);
+      var rad = p.size * pxScale * sc * 4.0 * (1 + 0.18 * BALL.mix);
 
       // soft repulsion around the pointer —visual only
       if (pOn) {
@@ -1679,10 +1704,14 @@
 
     // cheap bloom: the frame blurred and added back over itself
     if (BLOOM > 0.01 && !params.get('nobloom')) {
+      var bm = BLOOM * (INTRO && introT < T_BURST ? 0.32 : 1);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = BLOOM * (INTRO && introT < T_BURST ? 0.32 : 1);
-      if ('filter' in ctx) ctx.filter = 'blur(7px)';
+      if ('filter' in ctx) ctx.filter = 'blur(3px)';
+      ctx.globalAlpha = bm * 0.55;
+      ctx.drawImage(canvas, 0, 0, W, H);
+      if ('filter' in ctx) ctx.filter = 'blur(18px)';
+      ctx.globalAlpha = bm * 0.42;
       ctx.drawImage(canvas, 0, 0, W, H);
       if ('filter' in ctx) ctx.filter = 'none';
       ctx.restore();
