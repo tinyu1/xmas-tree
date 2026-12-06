@@ -211,6 +211,53 @@
   function cnt(base) { return Math.max(24, Math.round(base * QUALITY)); }
 
   var BLOOM = 0.5;
+  // ---- offscreen bloom: blur at a third of the resolution, then add back ----
+  var bloomA = document.createElement('canvas');
+  var bloomB = document.createElement('canvas');
+  var actx = bloomA.getContext('2d');
+  var bctx = bloomB.getContext('2d');
+  var bw = 2, bh = 2;
+
+  function resizeBloom() {
+    bw = Math.max(2, Math.round(W / 3));
+    bh = Math.max(2, Math.round(H / 3));
+    bloomA.width = bw; bloomA.height = bh;
+    bloomB.width = bw; bloomB.height = bh;
+  }
+
+  function drawBloom(bm) {
+    if (bm <= 0.01) return;
+    var canFilter = ('filter' in actx);
+
+    actx.globalCompositeOperation = 'copy';
+    actx.filter = 'none';
+    actx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, bw, bh);
+
+    if (canFilter) {
+      bctx.globalCompositeOperation = 'copy';
+      bctx.filter = 'blur(2px)';
+      bctx.drawImage(bloomA, 0, 0);
+      bctx.filter = 'none';
+    } else {
+      bctx.globalCompositeOperation = 'copy';
+      bctx.drawImage(bloomA, 0, 0);
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = bm * 0.9;
+    ctx.drawImage(bloomB, 0, 0, W, H);
+
+    if (canFilter) {
+      actx.globalCompositeOperation = 'copy';
+      actx.filter = 'blur(8px)';
+      actx.drawImage(bloomB, 0, 0);
+      actx.filter = 'none';
+      ctx.globalAlpha = bm * 0.62;
+      ctx.drawImage(bloomA, 0, 0, W, H);
+    }
+    ctx.restore();
+  }
   // ---- the opening: one present, a spiral of light, then dust that becomes a tree ----
   var INTRO = params.get('intro') !== '0' && !params.get('t');
   var introT = 0, introBurst = false;
@@ -247,7 +294,7 @@
   }
 
   function makeGlow(hex) {
-    var s = 96;
+    var s = 64;
     var c = document.createElement('canvas');
     c.width = c.height = s;
     var g = c.getContext('2d');
@@ -1162,6 +1209,7 @@
     cyc = H * (compact ? 0.38 : 0.435);
     unit = compact ? Math.min(H * 0.46, W * 0.62) : Math.min(H * 0.555, W * 0.95);
     pxScale = clamp(unit / 520, 0.62, 1.5);
+    resizeBloom();
 
     buildSky();
 
@@ -1732,19 +1780,8 @@
     if (love > 0.01) applyLoveTint(love);
     if (love > 0.02) drawHearts(t, dt);
 
-    // cheap bloom: the frame blurred and added back over itself
-    if (BLOOM > 0.01 && !params.get('nobloom')) {
-      var bm = BLOOM * (INTRO && introT < T_BURST ? 0.32 : 1);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      if ('filter' in ctx) ctx.filter = 'blur(3px)';
-      ctx.globalAlpha = bm * 0.55;
-      ctx.drawImage(canvas, 0, 0, W, H);
-      if ('filter' in ctx) ctx.filter = 'blur(18px)';
-      ctx.globalAlpha = bm * 0.42;
-      ctx.drawImage(canvas, 0, 0, W, H);
-      if ('filter' in ctx) ctx.filter = 'none';
-      ctx.restore();
+    if (!params.get('nobloom')) {
+      drawBloom(BLOOM * (INTRO && introT < T_BURST ? 0.32 : 1));
     }
 
     drawText(t);
