@@ -839,7 +839,7 @@
     var pulse = 0.85 + 0.15 * Math.sin(introT * 2.6);
     var R = S * (2.4 + 0.6 * lidT);
     var g2 = ctx.createRadialGradient(pt.sx, y0, 0, pt.sx, y0, R);
-    g2.addColorStop(0, 'rgba(225,240,255,' + (0.10 * pulse * fade) + ')');
+    g2.addColorStop(0, 'rgba(225,240,255,' + (0.055 * pulse * fade) + ')');
     g2.addColorStop(0.45, 'rgba(150,200,255,' + (0.035 * pulse * fade) + ')');
     g2.addColorStop(1, 'rgba(120,180,255,0)');
     ctx.fillStyle = g2;
@@ -852,7 +852,7 @@
     ctx.globalAlpha = fade;
 
     // body
-    ctx.fillStyle = '#7ea6d4';
+    ctx.fillStyle = '#5f88b8';
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.lineTo(x0 + S, y0);
@@ -878,7 +878,7 @@
     ctx.fill();
 
     // ribbon
-    ctx.fillStyle = '#b4d2f0';
+    ctx.fillStyle = '#8fb2d8';
     ctx.beginPath();
     ctx.moveTo(x0 + S * 0.42, y0);
     ctx.lineTo(x0 + S * 0.54, y0);
@@ -912,7 +912,7 @@
     ctx.restore();
 
     // bow
-    ctx.fillStyle = '#d8ecff';
+    ctx.fillStyle = '#cfe6ff';
     ctx.beginPath();
     ctx.ellipse(x0 + S * 0.36, ly - side * 1.3, S * 0.17, S * 0.1, -0.55, 0, 6.2832);
     ctx.ellipse(x0 + S * 0.64, ly - side * 1.3, S * 0.17, S * 0.1, 0.55, 0, 6.2832);
