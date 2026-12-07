@@ -27,6 +27,24 @@
     #hint{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 12px);font-size:10px}
   }
 
+  /* ---- theme switch ---- */
+  #thm{position:fixed;left:14px;top:calc(env(safe-area-inset-top,0px) + 14px);z-index:7;
+    display:flex;gap:4px;padding:4px;border-radius:999px;
+    background:rgba(10,20,38,.5);border:1px solid rgba(140,190,255,.18);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  #thm button{display:flex;align-items:center;gap:6px;padding:7px 12px 7px 8px;border:0;border-radius:999px;
+    background:transparent;cursor:pointer;color:#c6dcf4;font:500 12px/1 inherit;letter-spacing:.03em;
+    -webkit-appearance:none;appearance:none;transition:background .22s,color .22s}
+  #thm button i{width:13px;height:13px;border-radius:50%;display:block;
+    box-shadow:0 0 10px currentColor}
+  #thm button[data-theme="frost"] i{background:linear-gradient(145deg,#ffffff,#7fb8ff);color:#7fb8ff}
+  #thm button[data-theme="silk"] i{background:linear-gradient(145deg,#fff2f8,#ff8dbb);color:#ff8dbb}
+  #thm button:hover{background:rgba(90,140,210,.16);color:#eaf4ff}
+  #thm button.on{background:rgba(120,180,255,.2);color:#fff}
+  #thm button b{font-weight:500}
+  @media (max-width:520px){ #thm button b{display:none} #thm button{padding:7px} }
+
   /* ---- hand gesture UI ---- */
   #gbtn{
     position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
@@ -74,6 +92,10 @@
 <body>
 <canvas id="scene"></canvas>
 <div class="vignette"></div>
+<div id="thm">
+  <button type="button" data-theme="frost" title="蓝白"><i></i><b>蓝白</b></button>
+  <button type="button" data-theme="silk" title="粉白丝绒"><i></i><b>粉白</b></button>
+</div>
 <div id="hint">拖动旋转 · 滚轮缩放</div>
 
 
@@ -188,6 +210,23 @@
     haze: 'rgba(255,120,175,0.10)',
     ground: 'rgba(255,120,175,0.22)'
   };
+
+  // a second mood: pink-white silk (the reference clip's palette)
+  var SILK_THEME = {
+    pal: [
+      { hex: '#fffafd', w: 0.30, hot: true },
+      { hex: '#ffe8f2', w: 0.24 },
+      { hex: '#ffc4dc', w: 0.20 },
+      { hex: '#f79cc2', w: 0.11 },
+      { hex: '#d47ba3', w: 0.05 },
+      { hex: '#ffe2b8', w: 0.10 }
+    ],
+    garland: 5, boost: 1.05, props: false,
+    bg: ['#1a0a12', '#0c0409', '#030105'],
+    haze: 'rgba(255,120,170,0.11)',
+    ground: 'rgba(255,120,170,0.24)'
+  };
+  var GIFT_BODY = '#5f88b8', GIFT_TOP = '#8fb2d8', GIFT_RIBBON = '#cfe6ff';
 
   var MODEL = 'tree';                    // tree | rose | heart
   var morph = 0, morphTarget = 0;        // 0 = tree shape, 1 = heart shape
@@ -479,6 +518,27 @@
       out.push([x * S, y * S + 0.05, depth * rnd(-0.05, 0.05)]);
     }
     return out;
+  }
+
+  var THEME_KEY = 'xmas-theme';
+  function setTheme(name) {
+    if (name !== 'silk') name = 'frost';
+    THEME = (name === 'silk') ? SILK_THEME : THEMES.frost;
+    PALETTE = THEME.pal;
+    GARLAND_CI = THEME.garland;
+    GIFT_BODY = (name === 'silk') ? '#b1597f' : '#5f88b8';
+    GIFT_TOP = (name === 'silk') ? '#d98aad' : '#8fb2d8';
+    GIFT_RIBBON = (name === 'silk') ? '#ffe3ef' : '#cfe6ff';
+    rebuildSprites();
+    buildSky();
+    try { localStorage.setItem(THEME_KEY, name); } catch (e) { }
+    paintThemeDots(name);
+  }
+  function paintThemeDots(name) {
+    var bs = document.querySelectorAll('#thm button');
+    for (var i = 0; i < bs.length; i++) {
+      bs[i].classList.toggle('on', bs[i].getAttribute('data-theme') === name);
+    }
   }
 
   function rebuildSprites() {
@@ -916,7 +976,7 @@
     ctx.globalAlpha = fade;
 
     // body
-    ctx.fillStyle = '#5f88b8';
+    ctx.fillStyle = GIFT_BODY;
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.lineTo(x0 + S, y0);
@@ -942,7 +1002,7 @@
     ctx.fill();
 
     // ribbon
-    ctx.fillStyle = '#8fb2d8';
+    ctx.fillStyle = GIFT_TOP;
     ctx.beginPath();
     ctx.moveTo(x0 + S * 0.42, y0);
     ctx.lineTo(x0 + S * 0.54, y0);
@@ -976,7 +1036,7 @@
     ctx.restore();
 
     // bow
-    ctx.fillStyle = '#cfe6ff';
+    ctx.fillStyle = GIFT_RIBBON;
     ctx.beginPath();
     ctx.ellipse(x0 + S * 0.36, ly - side * 1.3, S * 0.17, S * 0.1, -0.55, 0, 6.2832);
     ctx.ellipse(x0 + S * 0.64, ly - side * 1.3, S * 0.17, S * 0.1, 0.55, 0, 6.2832);
@@ -2400,6 +2460,22 @@
   buildSparks();
   buildGround();
   buildHearts();
+
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { }
+    var explicit = params.get('theme');
+    if (explicit === 'silk') setTheme('silk');
+    else if (explicit) paintThemeDots('frost');
+    else setTheme(saved === 'silk' ? 'silk' : 'frost');
+    var box = document.getElementById('thm');
+    if (box) {
+      box.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('button[data-theme]') : null;
+        if (b) setTheme(b.getAttribute('data-theme'));
+      });
+    }
+  })();
   if (params.get('love') === '1') { loveTarget = 1; love = 1; }
   buildBaubles();
   if (gcanvas) sizePreview();
