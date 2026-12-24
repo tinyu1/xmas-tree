@@ -1328,6 +1328,8 @@
 
     buildSnow();
     buildBokeh();
+    buildMotes();
+    buildFrontBokeh();
     if (G.on && gcanvas) sizePreview();
   }
 
@@ -1667,6 +1669,95 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  // golden dust drifting up through the frame
+  var motes = [];
+  function newMote(anywhere) {
+    return {
+      x: Math.random() * W,
+      y: anywhere ? Math.random() * H : H + 14,
+      r: rnd(0.5, 2.1),
+      a: rnd(0.22, 0.7),
+      v: rnd(6, 22),
+      ph: rnd(0, Math.PI * 2),
+      sway: rnd(6, 20)
+    };
+  }
+  function buildMotes() {
+    motes.length = 0;
+    var n = Math.round(70 * Math.min(1.35, unit / 420));
+    for (var i = 0; i < n; i++) motes.push(newMote(true));
+  }
+  function drawMotes(t, dt, fade) {
+    if (fade <= 0.02 || !motes.length) return;
+    var spr = sprites[WARM];
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < motes.length; i++) {
+      var m = motes[i];
+      m.y -= m.v * dt;
+      if (m.y < -14) { motes[i] = newMote(false); continue; }
+      var x = m.x + Math.sin(t * 0.55 + m.ph) * m.sway;
+      var tw = 0.45 + 0.55 * Math.sin(t * 1.7 + m.ph * 1.7);
+      if (tw <= 0) continue;
+      var r = m.r * pxScale * 3.2;
+      ctx.globalAlpha = m.a * tw * fade;
+      ctx.drawImage(spr, x - r, m.y - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
+  // two silk ribbons of golden light spiralling around the cone
+  var RIBBON_N = 150;
+  function drawRibbons(t) {
+    if (PROP_FADE <= 0.02) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var spr = sprites[WARM];
+    for (var rb = 0; rb < 2; rb++) {
+      var ph = rb * Math.PI, turns = 4.4, sp = 0.15;
+      for (var i = 0; i < RIBBON_N; i++) {
+        var u = i / (RIBBON_N - 1);
+        var ang = u * Math.PI * 2 * turns + ph + t * sp;
+        var rad = radiusAt(u) * 1.06 + 0.015;
+        var pt = proj(Math.cos(ang) * rad, -TREE_H * 0.5 + u * TREE_H, Math.sin(ang) * rad);
+        var head = Math.pow(0.5 + 0.5 * Math.sin(u * 8 - t * 1.3 + rb * 1.7), 2);
+        var rr = (1.3 + 3.0 * head) * pxScale * pt.sc;
+        ctx.globalAlpha = PROP_FADE * (0.10 + 0.55 * head);
+        ctx.drawImage(spr, pt.sx - rr, pt.sy - rr, rr * 2, rr * 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  // a few big soft lights drifting in front, for depth
+  var frontBokeh = [];
+  function buildFrontBokeh() {
+    frontBokeh.length = 0;
+    for (var i = 0; i < 4; i++) {
+      frontBokeh.push({
+        x: Math.random() * W, y: Math.random() * H,
+        r: rnd(0.14, 0.28) * unit,
+        a: rnd(0.025, 0.055),
+        v: rnd(3, 8), ph: rnd(0, 6.28)
+      });
+    }
+  }
+  function drawFrontBokeh(t, dt, fade) {
+    if (fade <= 0.02) return;
+    var spr = sprites[WARM];
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < frontBokeh.length; i++) {
+      var b = frontBokeh[i];
+      b.y -= b.v * dt;
+      if (b.y < -b.r) { b.y = H + b.r; b.x = Math.random() * W; }
+      var x = b.x + Math.sin(t * 0.2 + b.ph) * 40;
+      ctx.globalAlpha = b.a * fade * (0.7 + 0.3 * Math.sin(t * 0.5 + b.ph));
+      ctx.drawImage(spr, x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+    }
+    ctx.restore();
+  }
+
   function drawSparks(t, dt) {
     var fade = 1 - BALL.mix;
     if (fade <= 0.02) return;
@@ -1800,6 +1891,11 @@
     ctx.globalAlpha = PROP_FADE * 0.5 * F;
     ctx.drawImage(sprites[WHITE], sx - halo, sy - halo, halo * 2, halo * 2);
 
+    // anamorphic streak, like a camera flare
+    var stW = rayLen * 3.1, stH = Math.max(1.5, coreR * 0.55);
+    ctx.globalAlpha = PROP_FADE * 0.30 * F * (0.82 + 0.18 * Math.sin(t * 1.3));
+    ctx.drawImage(sprites[WHITE], sx - stW, sy - stH, stW * 2, stH * 2);
+
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(t * 0.11);
@@ -1891,8 +1987,8 @@
     ctx.fillStyle = lg;
     ctx.fillRect(cx - lw, base - fs * 1.02, lw * 2, 1);
 
-    ctx.shadowColor = 'rgba(120,180,255,0.9)';
-    ctx.shadowBlur = fs * 0.55;
+    ctx.shadowColor = 'rgba(150,200,255,0.95)';
+    ctx.shadowBlur = fs * (0.52 + 0.14 * Math.sin(t * 1.6));
     try { ctx.letterSpacing = (fs * 0.10).toFixed(1) + 'px'; } catch (e) { }
     ctx.font = '400 ' + fs.toFixed(1) + 'px "Didot","Bodoni MT",Georgia,"Songti SC","STSong",serif';
     ctx.fillStyle = 'rgba(255,255,255,' + (0.94 * a) + ')';
@@ -1970,6 +2066,7 @@
     drawIntro(t);
     drawPhoto(t);
     if (treeLook) drawSparks(t, dt);
+    if (treeLook) drawRibbons(t);
     drawBallGlow(t);
     if (treeLook) { drawGlints(t); drawStar(t); }
     if (INTRO && !introBurst && introT >= T_BURST) {
@@ -1983,6 +2080,8 @@
     }
 
     drawSnow(t, dt);
+    drawFrontBokeh(t, dt, sceneA);
+    drawMotes(t, dt, sceneA);
     if (love > 0.01) applyLoveTint(love);
     if (love > 0.02) drawHearts(t, dt);
 
@@ -2695,6 +2794,8 @@
   buildGround();
   buildHearts();
   buildBokeh();
+  buildMotes();
+  buildFrontBokeh();
   shapeBuf = makeShapes(particles.length);
   paintShapeButtons();
   (function () {
