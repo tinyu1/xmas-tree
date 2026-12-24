@@ -47,35 +47,9 @@
     font-size:.5em;line-height:1.05;letter-spacing:.12em;padding:.34em .22em;border-radius:3px;
     box-shadow:0 0 14px rgba(224,90,64,.4),inset 0 0 0 1px rgba(255,210,190,.35)}
 
-  body.ballon #pc{opacity:0;pointer-events:none}
-  /* ---- the photo card ---- */
-  #pc{position:fixed;left:clamp(14px,4vw,60px);top:50%;z-index:5;cursor:pointer;
-    width:clamp(112px,14.5vw,214px);transform:translateY(-50%) rotate(-3.2deg);
-    background:linear-gradient(160deg,rgba(255,255,255,.94),rgba(232,240,255,.86));
-    padding:7px 7px 30px;border-radius:8px;
-    box-shadow:0 18px 46px rgba(0,0,0,.55),0 0 42px rgba(150,200,255,.22),inset 0 0 0 1px rgba(255,255,255,.7);
-    opacity:0;transition:opacity 1.4s ease .1s,transform .5s cubic-bezier(.2,.8,.2,1);
-    -webkit-tap-highlight-color:transparent}
-  body.started #pc{opacity:1}
-  #pc::before{content:'';position:absolute;left:50%;top:-10px;width:44%;height:20px;
-    transform:translateX(-50%) rotate(-2.2deg);border-radius:1px;
-    background:linear-gradient(180deg,rgba(255,247,222,.82),rgba(238,220,178,.5));
-    box-shadow:0 1px 3px rgba(0,0,0,.28)}
-  #pc:hover{transform:translateY(-50%) rotate(-1.4deg) scale(1.035)}
-  #pc .ph{width:100%;aspect-ratio:1/1;border-radius:4px;overflow:hidden;background:#dfe7f4;
-    box-shadow:inset 0 0 12px rgba(0,0,0,.18)}
-  #pc img{width:100%;height:100%;display:block;object-fit:cover}
-  #pc .cap{position:absolute;left:0;right:0;bottom:7px;text-align:center;color:#7d5a63;
-    font:400 17px/1 "Ma Shan Zheng","STKaiti","KaiTi",serif}
-  #pc.empty .ph::after{content:'点这里\A放一张照片';white-space:pre;display:flex;align-items:center;justify-content:center;
-    width:100%;height:100%;text-align:center;color:#6e8bb5;font:400 15px/1.5 "Ma Shan Zheng","KaiTi",serif}
-  #pc.empty img{display:none}
-
   @media (max-width:760px){
-    #bless{right:6px;gap:2px}
-    #bless span{font-size:clamp(13px,3.4vw,20px);letter-spacing:.12em}
-    #pc{left:8px;width:clamp(88px,26vw,128px);padding:5px 5px 24px}
-    #pc .cap{font-size:14px;bottom:5px}
+    #bless{right:6px;gap:2px;font-size:clamp(14px,3.6vw,22px)}
+    #bless span{letter-spacing:.12em}
   }
 
   /* ---- theme switch ---- */
@@ -156,11 +130,6 @@
   <i class="seal">平安</i>
 </div>
 
-<div id="pc" role="button" tabindex="0" title="点击换一张照片">
-  <div class="ph"><img id="pcimg" alt="照片" /></div>
-  <div class="cap">&#9825;</div>
-  <input id="pcf" type="file" accept="image/*" hidden />
-</div>
 
 
 <button id="gbtn" type="button"><i>✋</i><b>手势模式</b></button>
@@ -730,7 +699,6 @@
   }
 
   function setBall(on) {
-    document.body.classList.toggle('ballon', !!on);
     if (on === BALL.on) return;
     BALL.on = on;
     BALL.t = 0;
@@ -816,75 +784,6 @@
     im.onload = function () { photo.img = im; photo.url = url; };
     im.onerror = function () { photo.img = null; };
     im.src = url;
-  }
-
-  // ---- the photo card on the left ----
-  var PHOTO_KEY = 'xmas-photo';
-  var pcEl = document.getElementById('pc');
-  var pcImg = document.getElementById('pcimg');
-  var pcFile = document.getElementById('pcf');
-
-  function setCardPhoto(url, remember) {
-    if (!url) { pcEl.classList.add('empty'); return; }
-    pcEl.classList.remove('empty');
-    pcImg.src = url;
-    loadPhoto(url);
-    if (remember) {
-      try { localStorage.setItem(PHOTO_KEY, url); } catch (e) { }
-    }
-  }
-
-  function shrinkPhoto(file) {
-    return new Promise(function (resolve) {
-      var fr = new FileReader();
-      fr.onload = function () {
-        var im = new Image();
-        im.onload = function () {
-          var MAX = 760;
-          var k = Math.min(1, MAX / Math.max(im.width, im.height));
-          var w = Math.max(1, Math.round(im.width * k));
-          var h = Math.max(1, Math.round(im.height * k));
-          var c = document.createElement('canvas');
-          c.width = w; c.height = h;
-          var g = c.getContext('2d');
-          g.drawImage(im, 0, 0, w, h);
-          try { resolve(c.toDataURL('image/jpeg', 0.86)); }
-          catch (e2) { resolve(fr.result); }
-        };
-        im.onerror = function () { resolve(fr.result); };
-        im.src = fr.result;
-      };
-      fr.onerror = function () { resolve(''); };
-      fr.readAsDataURL(file);
-    });
-  }
-
-  if (pcEl && pcImg && pcFile) {
-    pcEl.addEventListener('click', function () { pcFile.click(); });
-    pcEl.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pcFile.click(); }
-    });
-    pcFile.addEventListener('change', function () {
-      var f = pcFile.files && pcFile.files[0];
-      if (!f) return;
-      shrinkPhoto(f).then(function (url) { if (url) setCardPhoto(url, true); });
-      pcFile.value = '';
-    });
-
-    (function () {
-      var saved = null;
-      try { saved = localStorage.getItem(PHOTO_KEY); } catch (e) { }
-      var given = params.get('photo');
-      if (given) { setCardPhoto(given, false); }
-      else if (saved) { setCardPhoto(saved, false); }
-      else {
-        // a photo.jpg dropped next to index.html is shared with everyone who opens the link
-        var probe = new Image();
-        probe.onload = function () { setCardPhoto('photo.jpg', false); };
-        probe.onerror = function () { pcEl.classList.add('empty'); };
-        probe.src = 'photo.jpg';
-      }
-    })();
   }
 
   function frameRadius() {
@@ -2693,7 +2592,7 @@
     e.preventDefault();
     var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (!f || !/^image\//.test(f.type)) return;
-    shrinkPhoto(f).then(function (url) { if (url) setCardPhoto(url, true); });
+    loadPhoto(URL.createObjectURL(f));
   });
 
   // gestures start on their own — no click needed (add ?cam=0 to opt out)
