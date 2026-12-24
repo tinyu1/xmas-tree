@@ -52,6 +52,18 @@
     #bless span{letter-spacing:.12em}
   }
 
+  /* ---- shape chooser ---- */
+  #shapes{position:fixed;right:14px;top:calc(env(safe-area-inset-top,0px) + 14px);z-index:7;
+    display:flex;gap:4px;padding:4px;border-radius:999px;
+    background:rgba(10,20,38,.5);border:1px solid rgba(140,190,255,.18);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  #shapes button{width:36px;height:32px;display:flex;align-items:center;justify-content:center;
+    font-size:17px;line-height:1;border:0;border-radius:999px;background:transparent;cursor:pointer;
+    -webkit-appearance:none;appearance:none;transition:background .2s,transform .2s;opacity:.62}
+  #shapes button:hover{background:rgba(90,140,210,.2);opacity:1}
+  #shapes button.on{background:rgba(120,180,255,.26);opacity:1;transform:scale(1.06)}
+  @media (max-width:520px){ #shapes{right:8px} #shapes button{width:31px;height:29px;font-size:15px} }
+
   /* ---- theme switch ---- */
   #thm{position:fixed;left:14px;top:calc(env(safe-area-inset-top,0px) + 14px);z-index:7;
     display:flex;gap:4px;padding:4px;border-radius:999px;
@@ -122,6 +134,14 @@
   <button type="button" data-theme="silk" title="粉白丝绒"><i></i><b>粉白</b></button>
 </div>
 <div id="hint">拖动旋转 · 滚轮缩放</div>
+
+<div id="shapes" role="group" aria-label="造型">
+  <button type="button" data-shape="0" title="圣诞树">🎄</button>
+  <button type="button" data-shape="1" title="爱心">❤️</button>
+  <button type="button" data-shape="2" title="花朵">🌸</button>
+  <button type="button" data-shape="3" title="土星">🪐</button>
+  <button type="button" data-shape="4" title="烟花">🎆</button>
+</div>
 
 <div id="bless">
   <span>岁岁年年</span>
@@ -1315,24 +1335,48 @@
   //  physics
   // ==================================================================
   function step(f) {
-    // the shape is driven by how long the palm has been open: 0..1 within one stage
-    var prog = clamp(G.hold / STAGE_SECS, 0, 1);
-    // smoothstep so each segment eases in and out, but never stands still
-    var e = prog * prog * (3 - 2 * prog);
-    if (stage === 0) { love = e; morph = 0; }              // bloom into the romantic tree
-    else if (stage === 1) { love = 1; morph = e; }         // the particles fly into a heart
-    else { love = 1 - e; morph = 1 - e; }                  // and melt back into the plain tree
+    // ---- shape transition: hold the palm five seconds to move to the next model,
+    //      or pick one from the shape bar (that one takes 2.2s) ----
+    var N = SHAPE_NAMES.length;
+    if (shapeManual) {
+      shapeTrans = Math.min(1, shapeTrans + (1 / 60) * f / 2.2);
+      if (shapeTrans >= 1) {
+        dispIdx = toIdx;
+        shapeTrans = 0;
+        shapeManual = false;
+        toIdx = (dispIdx + 1) % N;
+        G.hold = 0;
+        paintShapeButtons();
+      }
+    } else {
+      shapeTrans = clamp(G.hold / STAGE_SECS, 0, 1);
+      if (shapeTrans >= 1) {
+        dispIdx = toIdx;
+        G.hold -= STAGE_SECS;
+        toIdx = (dispIdx + 1) % N;
+        shapeTrans = 0;
+        paintShapeButtons();
+      }
+    }
+    var e = shapeTrans * shapeTrans * (3 - 2 * shapeTrans);
+    morph = e;
+    var aName = SHAPE_NAMES[dispIdx], bName = SHAPE_NAMES[toIdx];
+    var la = (aName === 'heart') ? 0.55 : 0, lb = (bName === 'heart') ? 0.55 : 0;
+    love = la + (lb - la) * e;
+    var ra = (aName === 'tree') ? 1 : 0, rb = (bName === 'tree') ? 1 : 0;
+    romance = ra + (rb - ra) * e;
+    treeW = romance;
     morphTarget = morph;
     loveTarget = love;
 
-    autoYaw = handActive ? 0 : 0.0026 * (1 - morph);
-    G.spinTarget = (!BALL.on && G.hold > 0.05) ? 1 : 0;
+    autoYaw = handActive ? 0 : 0.0026 * treeW;
+    G.spinTarget = (!BALL.on && (G.hold > 0.05 || shapeManual)) ? 1 : 0;
     G.spin += (G.spinTarget - G.spin) * Math.min(1, f * 0.09);
     var spinStep = G.spin * 0.22 * f;
     G.yawTarget += spinStep;          // so the hand-driven yaw does not fight the spin
     yaw += yawVel * f + autoYaw * f + spinStep;
 
-    if (morph > 0.02) {
+    if (toIdx !== 0 && morph > 0.02) {
       // a heart is a poster, not a cone: the more it has morphed, the less you may orbit
       var lim = 0.55 + (1 - morph) * 2.4;
       yaw = clamp(yaw, -lim, lim);
@@ -1350,18 +1394,23 @@
     var soften = 1 - 0.84 * burstEnv;
 
     if (!BALL.on && !(INTRO && introT < T_BURST)) {
-      var m = morph, lv = love;
+      var m = morph, lv = romance;
+      var shpA = shapeBuf[SHAPE_NAMES[dispIdx]];
+      var shpB = shapeBuf[SHAPE_NAMES[toIdx]];
+      var fromTree = SHAPE_NAMES[dispIdx] === 'tree';
       for (var i = 0; i < particles.length; i++) {
         var p = particles[i];
-        var bx = p.tx, by = p.ty, bz = p.tz;
-        if (lv > 0.001 && p.rx !== undefined) {
-          bx += (p.rx - bx) * lv;
-          by += (p.ry - by) * lv;
-          bz += (p.rz - bz) * lv;
+        var o3 = i * 3;
+        var ax = shpA[o3], ay = shpA[o3 + 1], az = shpA[o3 + 2];
+        if (fromTree && lv > 0.001 && p.rx !== undefined) {
+          ax += (p.rx - ax) * lv;
+          ay += (p.ry - ay) * lv;
+          az += (p.rz - az) * lv;
         }
-        var tx = bx + (p.hx - bx) * m;
-        var ty = by + (p.hy - by) * m;
-        var tz = bz + (p.hz - bz) * m;
+        var tx = ax + (shpB[o3] - ax) * m;
+        var ty = ay + (shpB[o3 + 1] - ay) * m;
+        var tz = az + (shpB[o3 + 2] - az) * m;
+        p.cx = tx; p.cy = ty; p.cz = tz;
         p.vx += (tx - p.x) * p.k * soften * f;
         p.vy += (ty - p.y) * p.k * soften * f;
         p.vz += (tz - p.z) * p.k * soften * f;
@@ -1556,10 +1605,14 @@
       var arr;
       if (BALL.on) arr = 1;
       else {
-        var ax = p.x - p.tx, ay = p.y - p.ty, az = p.z - p.tz;
+        var cxx = p.cx === undefined ? p.tx : p.cx;
+        var cyy = p.cy === undefined ? p.ty : p.cy;
+        var czz = p.cz === undefined ? p.tz : p.cz;
+        var ax = p.x - cxx, ay = p.y - cyy, az = p.z - czz;
         arr = Math.exp(-(ax * ax + ay * ay + az * az) * 0.85);
       }
       if (INTRO) arr *= clamp((introT - T_BURST) / 0.5, 0, 1);
+      if (params.get('nofade')) arr = 1;
       if (arr < 0.035) continue;
 
       var tw = 0.58 + 0.42 * Math.sin(t * p.tws + p.tw);
@@ -1874,6 +1927,7 @@
         QUALITY *= 0.62;
         particles.length = 0;
         buildTree();
+        shapeBuf = makeShapes(particles.length);
         buildGlints();
         buildBaubles();
       }
@@ -1899,7 +1953,7 @@
 
     // the tree-only decorations dissolve as the shape becomes a heart
     var sceneA = INTRO ? clamp((introT - T_BURST - 0.2) / 1.6, 0, 1) : 1;
-    PROP_FADE = (1 - Math.min(1, morph * 1.7)) * sceneA;
+    PROP_FADE = treeW * sceneA;
     var treeLook = PROP_FADE > 0.02;
 
     drawBackground(t);
@@ -2391,7 +2445,7 @@
     if (!BALL.on) {
       if (open) {
         G.hold += dt;
-        if (G.hold >= STAGE_SECS) { G.hold -= STAGE_SECS; stage = (stage + 1) % 3; }
+        // the commit happens in step()
       } else {
         G.hold = Math.max(0, G.hold - dt * 1.4);
       }
@@ -2498,13 +2552,14 @@
           on: G.on, ready: G.ready, hand: G.hand, count: G.count,
           yaw: yaw, pitch: pitch, unit: unit, handActive: handActive,
           particles: particles.length, status: gstatusEl ? gstatusEl.textContent : '',
-          count: particles.length, quality: QUALITY, morph: morph, morphTarget: morphTarget, love: love, loveTarget: loveTarget, stage: stage, ball: BALL.on, mix: BALL.mix, ballT: BALL.t, carve: BALL.carve, carveTarget: BALL.carveTarget, photo: !!photo.img, spin: G.spin, spinTarget: G.spinTarget, open: G.open
+          count: particles.length, quality: QUALITY, morph: morph, morphTarget: morphTarget, love: love, loveTarget: loveTarget, shape: SHAPE_NAMES[toIdx], disp: SHAPE_NAMES[dispIdx], shapeTrans: shapeTrans, ball: BALL.on, mix: BALL.mix, ballT: BALL.t, carve: BALL.carve, carveTarget: BALL.carveTarget, photo: !!photo.img, spin: G.spin, spinTarget: G.spinTarget, open: G.open
         };
       },
       ball: function (on) { setBall(!!on); },
       morph: function (v) { morphTarget = clamp(v, 0, 1); },
       carve: function (v) { BALL.carveTarget = v; },
       photo: function (u) { loadPhoto(u); },
+      shape: function (i) { pickShape(i); },
       radius: function () {
         var s = 0;
         for (var i = 0; i < particles.length; i++) {
@@ -2541,6 +2596,93 @@
     };
   }
 
+  // ------------------------------------------------------------------
+  //  shapes: every particle gets a home on each of these
+  // ------------------------------------------------------------------
+  var SHAPE_NAMES = ['tree', 'heart', 'flower', 'saturn', 'firework'];
+  var shapeBuf = null;
+  var dispIdx = 0, toIdx = 1;
+  var shapeTrans = 0;
+  var shapeManual = false;
+  var treeW = 1, romance = 1;
+
+  function makeShapes(n) {
+    var out = {};
+    var k;
+    for (k = 0; k < SHAPE_NAMES.length; k++) out[SHAPE_NAMES[k]] = new Float32Array(n * 3);
+    var GOLD = Math.PI * (3 - Math.sqrt(5));
+    for (var i = 0; i < n; i++) {
+      var p = particles[i], o = i * 3;
+      out.tree[o] = p.tx; out.tree[o + 1] = p.ty; out.tree[o + 2] = p.tz;
+      out.heart[o] = p.hx; out.heart[o + 1] = p.hy; out.heart[o + 2] = p.hz;
+
+      // flower: golden-angle rose, flat to the camera
+      var a = i * GOLD;
+      var r = Math.sqrt((i + 0.5) / n) * 0.55;
+      var petal = 0.60 + 0.40 * Math.abs(Math.cos(2.5 * a));
+      var rr = r * petal;
+      out.flower[o] = Math.cos(a) * rr;
+      out.flower[o + 1] = Math.sin(a) * rr;
+      out.flower[o + 2] = (1 - r / 0.55) * 0.10 - 0.02;
+
+      // saturn: a small planet with a tilted ring
+      if (i < n * 0.42) {
+        var th = Random01(i * 1.7) * Math.PI * 2;
+        var ph = Math.acos(2 * Random01(i * 2.9 + 1) - 1);
+        var rad = 0.26 * Math.cbrt(Random01(i * 4.3 + 2));
+        out.saturn[o] = rad * Math.sin(ph) * Math.cos(th);
+        out.saturn[o + 1] = rad * Math.sin(ph) * Math.sin(th) * 0.94;
+        out.saturn[o + 2] = rad * Math.cos(ph);
+      } else {
+        var ang = Random01(i * 6.1 + 3) * Math.PI * 2;
+        var rr2 = 0.40 + Random01(i * 7.7 + 4) * 0.20;
+        var x = Math.cos(ang) * rr2, z = Math.sin(ang) * rr2;
+        var y = (Random01(i * 9.1 + 5) - 0.5) * 0.022;
+        var tilt = 0.44;
+        out.saturn[o] = x;
+        out.saturn[o + 1] = y * Math.cos(tilt) - z * Math.sin(tilt);
+        out.saturn[o + 2] = y * Math.sin(tilt) + z * Math.cos(tilt);
+      }
+
+      // firework: 26 rays bursting outward
+      var rays = 26;
+      var rid = i % rays;
+      var yy = 1 - (rid / (rays - 1)) * 2;
+      var rr1 = Math.sqrt(Math.max(0, 1 - yy * yy));
+      var th3 = GOLD * rid;
+      var dx = Math.cos(th3) * rr1, dy = yy, dz = Math.sin(th3) * rr1;
+      var dist = 0.10 + Math.pow(Random01(i * 3.3 + 7), 0.6) * 0.45;
+      out.firework[o] = dx * dist;
+      out.firework[o + 1] = dy * dist;
+      out.firework[o + 2] = dz * dist;
+    }
+    return out;
+  }
+  function Random01(seed) {
+    var x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function pickShape(idx) {
+    idx = Math.round(idx);
+    if (!(idx >= 0 && idx < SHAPE_NAMES.length)) return;
+    if (idx === toIdx && (shapeTrans > 0.01 || shapeManual)) return;
+    if (idx === dispIdx && shapeTrans < 0.02) { toIdx = idx; return; }
+    shapeManual = true;
+    shapeTrans = 0;
+    toIdx = idx;
+    G.hold = 0;
+    G.spin = Math.max(G.spin, 0.5);
+    paintShapeButtons();
+  }
+
+  function paintShapeButtons() {
+    var bs = document.querySelectorAll('#shapes button');
+    for (var i = 0; i < bs.length; i++) {
+      bs[i].classList.toggle('on', +bs[i].getAttribute('data-shape') === toIdx);
+    }
+  }
+
   // ==================================================================
   //  boot
   // ==================================================================
@@ -2553,6 +2695,15 @@
   buildGround();
   buildHearts();
   buildBokeh();
+  shapeBuf = makeShapes(particles.length);
+  paintShapeButtons();
+  (function () {
+    var bar = document.getElementById('shapes');
+    if (bar) bar.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('button[data-shape]') : null;
+      if (b) pickShape(+b.getAttribute('data-shape'));
+    });
+  })();
 
   (function () {
     var saved = null;
