@@ -2772,13 +2772,14 @@
     toIdx = idx;
     G.hold = 0;
     G.spin = Math.max(G.spin, 0.5);
-    paintShapeButtons();
+    paintShapeButtons(idx);
   }
 
-  function paintShapeButtons() {
+  function paintShapeButtons(active) {
+    var on = (active === undefined) ? dispIdx : active;
     var bs = document.querySelectorAll('#shapes button');
     for (var i = 0; i < bs.length; i++) {
-      bs[i].classList.toggle('on', +bs[i].getAttribute('data-shape') === toIdx);
+      bs[i].classList.toggle('on', +bs[i].getAttribute('data-shape') === on);
     }
   }
 
